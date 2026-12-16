@@ -267,4 +267,131 @@
     });
     if (parts.length) requestAnimationFrame(tick); else { running = false; cx2.clearRect(0, 0, cv.width, cv.height); }
   }
+
+  window.vyzn = { confetti: confetti, toast: showToast };
+
+  /* ---------- BLUR BUSTER game ---------- */
+  (function () {
+    var board = $("#gBoard");
+    if (!board) return;
+    var ROUNDS = [
+      ["CHAI", "CHAT", "CHAIR"], ["METRO", "RETRO", "METER"], ["EXIT", "EDIT", "EXIST"],
+      ["BUS 21", "BUS 27", "BUS 12"], ["SALE 50%", "SALE 30%", "SALT 50%"], ["PLATFORM 3", "PLATFORM 8", "PLATE 3"],
+      ["DOSA", "SODA", "DIVA"], ["GATE 7", "GATE 1", "CAFE 7"], ["AUTO STAND", "AUTO STORE", "ART STAND"],
+      ["NO PARKING", "NO BARKING", "NO PACKING"], ["PANI PURI", "PANI PURE", "PAPA PURI"], ["LIFT", "LEFT", "LIFE"],
+      ["MOMOS", "MEMOS", "MANGOS"], ["WIFI FREE", "WIFI FEE", "WIFI FIRE"], ["OPEN 24X7", "OPEN 2X7", "OPEN 24/7"]
+    ];
+    var SIGNS = [["#F1E8D9", "#0A1033", "-2deg"], ["#E39B6E", "#0A1033", "2deg"], ["#9AA8CC", "#0A1033", "-1deg"], ["#2F6B4F", "#F1E8D9", "1.5deg"]];
+    var words = $$(".g-word", board), answers = $("#gAnswers"), overlay = $("#gOverlay");
+    var elScore = $("#gScore"), elStreak = $("#gStreak"), elBest = $("#gBest"), elTime = $("#gTime"), pop = $("#gPop");
+    var score = 0, streak = 0, best = 0, deck = [], cur = null, roundStart = 0, endAt = 0, playing = false, raf = 0, locked = false;
+    var DURATION = 30000;
+    try { best = parseInt(localStorage.getItem("vyznBest") || "0", 10) || 0; } catch (e) { best = 0; }
+    elBest.textContent = best;
+
+    var shuffle = function (a) { for (var i = a.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[k]; a[k] = t; } return a; };
+    var radius = function () { return Math.round(board.clientWidth * 0.085); };
+    var placeLens = function (x, y) {
+      board.style.setProperty("--gx", x + "px"); board.style.setProperty("--gy", y + "px");
+      board.style.setProperty("--gr", (playing ? radius() : 0) + "px");
+    };
+    var onMove = function (e) {
+      if (!playing) return;
+      var r = board.getBoundingClientRect();
+      placeLens(e.clientX - r.left, e.clientY - r.top);
+    };
+    board.addEventListener("pointermove", onMove);
+    var cursorEl = $(".cursor");
+    if (cursorEl) { board.addEventListener("mouseenter", function () { cursorEl.style.opacity = "0"; }); board.addEventListener("mouseleave", function () { cursorEl.style.opacity = "1"; }); }
+    board.addEventListener("pointerdown", onMove);
+
+    var showPop = function (text, bad) {
+      pop.textContent = text; pop.classList.toggle("bad", !!bad);
+      pop.classList.remove("go"); void pop.offsetWidth; pop.classList.add("go");
+    };
+    var nextRound = function () {
+      if (!deck.length) deck = shuffle(ROUNDS.slice());
+      cur = deck.pop();
+      var look = SIGNS[Math.floor(Math.random() * SIGNS.length)];
+      $$(".g-sign", board).forEach(function (s) { s.style.setProperty("--sign", look[0]); s.style.setProperty("--signText", look[1]); s.style.setProperty("--tilt", look[2]); });
+      words.forEach(function (w) { w.textContent = cur[0]; });
+      answers.innerHTML = "";
+      shuffle(cur.slice()).forEach(function (opt) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = opt;
+        b.addEventListener("click", function () { pick(b, opt); });
+        answers.appendChild(b);
+      });
+      placeLens(board.clientWidth * 0.2, board.clientHeight * 0.5);
+      roundStart = performance.now(); locked = false;
+    };
+    var pick = function (btn, opt) {
+      if (!playing || locked) return;
+      locked = true;
+      var btns = $$("button", answers);
+      btns.forEach(function (b) { b.disabled = true; if (b.textContent === cur[0]) b.classList.add("right"); });
+      if (opt === cur[0]) {
+        streak++;
+        var secs = (performance.now() - roundStart) / 1000;
+        var pts = 100 + Math.max(0, Math.round(100 - secs * 25));
+        if (streak >= 3) pts *= 2;
+        score += pts;
+        showPop("+" + pts + (streak >= 3 ? "  x2" : ""));
+        board.classList.remove("flash"); void board.offsetWidth; board.classList.add("flash");
+        board.style.setProperty("--gr", board.clientWidth + "px");
+      } else {
+        streak = 0; score = Math.max(0, score - 50);
+        btn.classList.add("wrong"); showPop("−50", true);
+      }
+      elScore.textContent = score; elStreak.textContent = streak;
+      setTimeout(function () { if (playing) nextRound(); }, opt === cur[0] ? 650 : 900);
+    };
+    var tick = function () {
+      var left = Math.max(0, endAt - performance.now());
+      elTime.style.transform = "scaleX(" + (left / DURATION) + ")";
+      if (left <= 0) return finish();
+      raf = requestAnimationFrame(tick);
+    };
+    var rank = function (s) {
+      if (s >= 2400) return "Certified VYZN vision";
+      if (s >= 1500) return "Eagle eyes";
+      if (s >= 700) return "Sharp shooter";
+      return "Still squinting";
+    };
+    var start = function () {
+      score = 0; streak = 0; deck = shuffle(ROUNDS.slice());
+      elScore.textContent = "0"; elStreak.textContent = "0";
+      overlay.classList.add("hide"); $("#gShare").hidden = true;
+      playing = true; endAt = performance.now() + DURATION;
+      nextRound(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+    };
+    var finish = function () {
+      playing = false; cancelAnimationFrame(raf);
+      board.style.setProperty("--gr", "0px");
+      $$("button", answers).forEach(function (b) { b.disabled = true; });
+      var isBest = score > best;
+      if (isBest) { best = score; elBest.textContent = best; try { localStorage.setItem("vyznBest", String(best)); } catch (e) {} }
+      $("#gKicker").textContent = isBest ? "NEW BEST" : "TIME UP";
+      $("#gHeadline").textContent = score + " points. " + rank(score) + ".";
+      $("#gMsg").textContent = "Without a lens it is all a blur. VYZN SWITCH puts your power inside any compatible shades for ₹899.";
+      $("#gStart").textContent = "Play again";
+      $("#gShare").hidden = false;
+      overlay.classList.remove("hide");
+      if (score >= 700) {
+        var r = board.getBoundingClientRect();
+        confetti(r.left + r.width / 2, r.top + r.height / 2);
+      }
+    };
+    $("#gStart").addEventListener("click", start);
+    $("#gShare").addEventListener("click", function () {
+      var text = "I scored " + score + " in Blur Buster by VYZN SWITCH (" + rank(score) + "). Can you read the street?";
+      var url = location.href.split("#")[0] + "#play";
+      var copy = function () {
+        if (!navigator.clipboard) { showToast(text); return; }
+        navigator.clipboard.writeText(text + " " + url).then(function () { showToast("Copied. Paste it in your group chat."); }, function () { showToast(text); });
+      };
+      if (navigator.share) { navigator.share({ title: "Blur Buster", text: text, url: url }).catch(function (err) { if (!err || err.name !== "AbortError") copy(); }); }
+      else { copy(); }
+    });
+    words.forEach(function (w) { w.textContent = "CHAI"; });
+  })();
 })();
