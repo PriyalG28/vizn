@@ -399,6 +399,6 @@ button { font: inherit; }
 .demo-head > div { flex:1 1 420px; }
 .demo-head > p { flex:0 1 390px; margin:0 0 8px; line-height:1.65; }
 .demo-frame { overflow:hidden; border-radius:18px; background:#211f1d; box-shadow:0 18px 55px rgba(0,0,0,.12); }
-.demo-frame img, .demo-frame video { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; background:#211f1d; }
+.demo-frame img, .demo-frame video { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:contain; object-position:center; background:#211f1d; }
 .demo-note { color:var(--muted); font-size:10px; letter-spacing:.16em; margin:14px 2px 0; }
 @media (max-width:760px) { .demo-section { padding-top:36px; } .demo-frame { border-radius:12px; } }
